@@ -1,0 +1,9 @@
+[package]
+name = "bread-sys"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.82"
+description = "Raw bindings to the Bread SDK (libbread-app.so) for HumanWare braille readers"
+license = "MIT"
+links = "bread-app"
+publish = false

@@ -1,0 +1,318 @@
+//! Raw bindings to the Bread SDK (`app.h` in Cellshock's `bread-app-runtime`), the C API that
+//! apps on HumanWare braille readers (NLS eReader 3.1, Braille Reader 2.6) use through
+//! `libbread-app.so`. Every declaration mirrors `app.h` (SDK ABI 2); higher-level crates
+//! (`bread-app`, `bread-ui`) build on these.
+//!
+//! Nothing here is safe to call off the thread that opened the app: the runtime checks it.
+#![no_std]
+#![allow(non_camel_case_types)]
+
+use core::ffi::{c_char, c_int, c_uint, c_ulong, CStr};
+
+/// The SDK ABI these bindings describe; compare with [`bread_app_abi_version`] before opening.
+pub const BREAD_APP_ABI_VERSION: c_uint = 2;
+
+// ---- runtime types app.h uses (native_runtime.h) --------------------------------------------
+
+/// A list row: its id (reported back on activation) and label.
+#[repr(C)] #[derive(Clone, Copy, Debug)]
+pub struct BrtRow { pub id: u32, pub label: *const c_char }
+
+/// The runtime's focus state ([`bread_app_state`]).
+#[repr(C)] #[derive(Clone, Copy, Debug, Default)]
+pub struct BrtState {
+    pub generation: u64, pub focused: c_int, pub root_current: c_int,
+    pub native_depth: c_uint, pub focus_transition: c_uint, pub focus_epoch: u64,
+    /// The current container is a surface (the root in surface mode, or a pushed surface).
+    pub surface_current: c_int,
+    /// The current container's id, or [`BRT_NO_PARENT`] when it is not one of the app's.
+    pub current: u32,
+}
+
+/// A surface's input ([`bread_app_poll`]).
+#[repr(C)] #[derive(Clone, Copy, Debug, Default)]
+pub struct BrtInput {
+    pub kind: BrtInputKind, pub command: BrtCommand,
+    pub type_: u8, pub state: u8, pub aux: u8, pub source: u8,
+    /// ROUTE: a zero-based cell; TEXT: a character; COMMAND: raw key metadata.
+    pub value: u32, pub generation: u64, pub focus_epoch: u64,
+}
+
+pub type BrtSurfaceFlags = c_uint;
+pub const BRT_CAN_BACK: BrtSurfaceFlags = 1;
+pub const BRT_DISMISS_ANY: BrtSurfaceFlags = 2;
+pub const BRT_RAW_TERMINAL: BrtSurfaceFlags = 4;
+pub const BRT_EDITING: BrtSurfaceFlags = 8;
+
+pub type BrtInputKind = c_int;
+pub const BRT_INPUT_COMMAND: BrtInputKind = 1;
+pub const BRT_INPUT_TEXT: BrtInputKind = 2;
+pub const BRT_INPUT_RAW: BrtInputKind = 3;
+pub const BRT_INPUT_STATE: BrtInputKind = 4;
+pub const BRT_INPUT_ROUTE: BrtInputKind = 5;
+
+pub type BrtCommand = c_int;
+pub const BRT_COMMAND_NONE: BrtCommand = 0;
+pub const BRT_COMMAND_PREVIOUS: BrtCommand = 1;
+pub const BRT_COMMAND_NEXT: BrtCommand = 2;
+pub const BRT_COMMAND_FIRST: BrtCommand = 3;
+pub const BRT_COMMAND_LAST: BrtCommand = 4;
+pub const BRT_COMMAND_SELECT: BrtCommand = 5;
+pub const BRT_COMMAND_BACK: BrtCommand = 6;
+pub const BRT_COMMAND_PAN_LEFT: BrtCommand = 7;
+pub const BRT_COMMAND_PAN_RIGHT: BrtCommand = 8;
+pub const BRT_COMMAND_DISMISS: BrtCommand = 9;
+pub const BRT_COMMAND_BACKSPACE: BrtCommand = 10;
+pub const BRT_COMMAND_DELETE: BrtCommand = 11;
+pub const BRT_COMMAND_TAB: BrtCommand = 12;
+
+pub const BRT_NO_PARENT: u32 = u32::MAX;
+pub const BRT_WAIT_PERCENT: c_uint = 1;
+pub const BRT_WAIT_STEP: c_uint = 2;
+pub const BRT_TOAST_FLUSH: c_uint = 1;
+pub const BRT_TOAST_LOG: c_uint = 2;
+/// No speech echo of typing or the value (braille still shows it).
+pub const BRT_TEXT_SILENT: c_uint = 1;
+/// The firmware refuses to commit anything but digits 0-9.
+pub const BRT_TEXT_NUMERIC: c_uint = 2;
+pub const BRT_TEXT_COMPUTER_BRAILLE: c_uint = 4;
+pub const BRT_TEXT_UNCONTRACTED: c_uint = 8;
+pub const BRT_TEXT_CONTRACTED: c_uint = 16;
+/// A status row speaks and shows only what changed (3.1 only).
+pub const BRT_STATUS_DIFF: c_uint = 1;
+
+// ---- app.h ---------------------------------------------------------------------------------
+
+#[repr(C)] pub struct BreadApp { _private: [u8; 0] }
+
+/// The root screen (0) is a list of native rows and widgets instead of the braille surface.
+pub const BREAD_APP_WIDGETS: c_uint = 1;
+#[repr(C)] #[derive(Clone, Copy, Debug)]
+pub struct BreadAppOptions {
+    pub name: *const c_char, pub service_name: *const c_char,
+    pub activity: c_int, pub width: usize, pub flags: c_uint,
+}
+
+/// One line of a surface (see `app.h`).
+#[repr(C)] #[derive(Clone, Copy, Debug)]
+pub struct BreadAppFrame {
+    pub text: *const c_char, pub speech_text: *const c_char, pub computer: c_int,
+    pub pan: usize, pub context: c_ulong,
+    pub cursor: usize, pub cursor_visible: c_int,
+    /// Null, or one byte per display cell: dots added after translation and panning.
+    pub dots: *const u8,
+}
+
+/// Exit is reported as [`BREAD_EVENT_BACK`] for the app to decide, instead of closing the screen.
+pub const BREAD_SCREEN_MANUAL_BACK: c_uint = 1;
+
+pub type BreadEventKind = c_int;
+pub const BREAD_EVENT_ACTIVATED: BreadEventKind = 1;
+pub const BREAD_EVENT_BACK: BreadEventKind = 2;
+pub const BREAD_EVENT_CLOSED: BreadEventKind = 3;
+pub const BREAD_EVENT_ANSWERED: BreadEventKind = 4;
+pub const BREAD_EVENT_FOCUSED: BreadEventKind = 5;
+pub const BREAD_EVENT_MENU: BreadEventKind = 6;
+#[repr(C)] #[derive(Clone, Copy, Debug, Default)]
+pub struct BreadEvent { pub kind: BreadEventKind, pub screen: u32, pub row: u32, pub value: i32 }
+
+// Firmware message ids, translated into the device's language wherever the firmware shows a label
+// (generated from app.h).
+/// "ok"
+pub const BREAD_TEXT_OK: &CStr = c"Mess_Confirm";
+/// "cancel"
+pub const BREAD_TEXT_CANCEL: &CStr = c"Mess_Cancel";
+/// "yes"
+pub const BREAD_TEXT_YES: &CStr = c"Mess_Yes";
+/// "no"
+pub const BREAD_TEXT_NO: &CStr = c"Mess_No";
+/// "accept"
+pub const BREAD_TEXT_ACCEPT: &CStr = c"Mess_Accept";
+/// "on"
+pub const BREAD_TEXT_ON: &CStr = c"Mess_On";
+/// "off"
+pub const BREAD_TEXT_OFF: &CStr = c"Mess_Off";
+/// "enabled"
+pub const BREAD_TEXT_ENABLED: &CStr = c"Mess_Enabled";
+/// "disabled"
+pub const BREAD_TEXT_DISABLED: &CStr = c"Mess_Disabled";
+/// "selected"
+pub const BREAD_TEXT_SELECTED: &CStr = c"Mess_Selected";
+/// "default"
+pub const BREAD_TEXT_DEFAULT: &CStr = c"Mess_Default";
+/// "all"
+pub const BREAD_TEXT_ALL: &CStr = c"Mess_All";
+/// "none"
+pub const BREAD_TEXT_NONE: &CStr = c"Mess_None";
+/// "always"
+pub const BREAD_TEXT_ALWAYS: &CStr = c"Mess_Always";
+/// "never"
+pub const BREAD_TEXT_NEVER: &CStr = c"Mess_Never";
+/// "empty"
+pub const BREAD_TEXT_EMPTY: &CStr = c"Mess_Empty";
+/// "unknown"
+pub const BREAD_TEXT_UNKNOWN: &CStr = c"Mess_Unknown";
+/// "save"
+pub const BREAD_TEXT_SAVE: &CStr = c"Mess_Save";
+/// "delete"
+pub const BREAD_TEXT_DELETE: &CStr = c"Mess_Delete";
+/// "close"
+pub const BREAD_TEXT_CLOSE: &CStr = c"Mess_Close";
+/// "open"
+pub const BREAD_TEXT_OPEN: &CStr = c"Mess_Open";
+/// "new"
+pub const BREAD_TEXT_NEW: &CStr = c"Mess_New";
+/// "rename"
+pub const BREAD_TEXT_RENAME: &CStr = c"Mess_Rename";
+/// "copy"
+pub const BREAD_TEXT_COPY: &CStr = c"Mess_Copy";
+/// "cut"
+pub const BREAD_TEXT_CUT: &CStr = c"Mess_Cut";
+/// "paste"
+pub const BREAD_TEXT_PASTE: &CStr = c"Mess_Paste";
+/// "search"
+pub const BREAD_TEXT_SEARCH: &CStr = c"Mess_Search";
+/// "download"
+pub const BREAD_TEXT_DOWNLOAD: &CStr = c"Mess_Download";
+/// "start"
+pub const BREAD_TEXT_START: &CStr = c"Mess_Start";
+/// "stop"
+pub const BREAD_TEXT_STOP: &CStr = c"Mess_Stop";
+/// "next"
+pub const BREAD_TEXT_NEXT: &CStr = c"Mess_Next";
+/// "previous"
+pub const BREAD_TEXT_PREVIOUS: &CStr = c"Mess_Previous";
+/// "back"
+pub const BREAD_TEXT_BACK: &CStr = c"Mess_Back";
+/// "menu"
+pub const BREAD_TEXT_MENU: &CStr = c"Mess_Menu";
+/// "please wait"
+pub const BREAD_TEXT_PLEASE_WAIT: &CStr = c"Mess_PleaseWait";
+/// "loading"
+pub const BREAD_TEXT_LOADING: &CStr = c"Mess_Loading";
+/// "downloading"
+pub const BREAD_TEXT_DOWNLOADING: &CStr = c"Mess_Downloading";
+/// "completed"
+pub const BREAD_TEXT_COMPLETED: &CStr = c"Mess_Completed";
+/// "failed"
+pub const BREAD_TEXT_FAILED: &CStr = c"Mess_Failed";
+/// "error"
+pub const BREAD_TEXT_ERROR: &CStr = c"Mess_Error";
+/// "saved"
+pub const BREAD_TEXT_SAVED: &CStr = c"Mess_Saved";
+/// "deleted"
+pub const BREAD_TEXT_DELETED: &CStr = c"Mess_Deleted";
+/// "copied"
+pub const BREAD_TEXT_COPIED: &CStr = c"Mess_Copied";
+/// "created"
+pub const BREAD_TEXT_CREATED: &CStr = c"Mess_Created";
+/// "no results"
+pub const BREAD_TEXT_NO_RESULTS: &CStr = c"Mess_NoResults";
+/// "empty list"
+pub const BREAD_TEXT_EMPTY_LIST: &CStr = c"Mess_EmptyList";
+/// "file not found"
+pub const BREAD_TEXT_FILE_NOT_FOUND: &CStr = c"Mess_FileNotFound";
+/// "not available"
+pub const BREAD_TEXT_NOT_AVAILABLE: &CStr = c"Mess_NotAvailable";
+/// "Not supported"
+pub const BREAD_TEXT_NOT_SUPPORTED: &CStr = c"Mess_NotSupported";
+/// "already exists"
+pub const BREAD_TEXT_ALREADY_EXISTS: &CStr = c"Mess_AlreadyExists";
+/// "name"
+pub const BREAD_TEXT_NAME: &CStr = c"Mess_Name";
+/// "title"
+pub const BREAD_TEXT_TITLE: &CStr = c"Mess_Title";
+/// "author"
+pub const BREAD_TEXT_AUTHOR: &CStr = c"Mess_Author";
+/// "date"
+pub const BREAD_TEXT_DATE: &CStr = c"Mess_Date";
+/// "time"
+pub const BREAD_TEXT_TIME: &CStr = c"Mess_Time";
+/// "size"
+pub const BREAD_TEXT_SIZE: &CStr = c"Mess_Size";
+/// "version"
+pub const BREAD_TEXT_VERSION: &CStr = c"Mess_Version";
+/// "volume"
+pub const BREAD_TEXT_VOLUME: &CStr = c"Mess_Volume";
+/// "password"
+pub const BREAD_TEXT_PASSWORD: &CStr = c"Mess_Password";
+/// "username"
+pub const BREAD_TEXT_USERNAME: &CStr = c"Mess_Username";
+/// "top"
+pub const BREAD_TEXT_TOP: &CStr = c"Mess_TopOfFile";
+/// "bottom"
+pub const BREAD_TEXT_BOTTOM: &CStr = c"Mess_EndOfFile";
+
+extern "C" {
+    pub fn brt_probe(library_directory: *const c_char) -> *const c_char;
+    pub fn brt_error() -> *const c_char;
+
+    pub fn bread_app_abi_version() -> c_uint;
+    pub fn bread_app_cells() -> c_int;
+    pub fn bread_app_probe() -> c_int;
+    pub fn bread_app_open(options: *const BreadAppOptions) -> *mut BreadApp;
+    pub fn bread_app_surface(app: *mut BreadApp, view_id: u64, flags: c_uint) -> c_int;
+    pub fn bread_app_poll(app: *mut BreadApp, milliseconds: c_int, input: *mut BrtInput) -> c_int;
+    pub fn bread_app_state(app: *mut BreadApp, state: *mut BrtState) -> c_int;
+    pub fn bread_app_present(app: *mut BreadApp, frame: *const BreadAppFrame, extent: *mut usize, occupied: *mut usize) -> c_int;
+    pub fn bread_app_speak(app: *mut BreadApp, text: *const c_char) -> c_int;
+    pub fn bread_app_backtranslate(app: *mut BreadApp, dots: c_uint, text: *mut u32, cap: usize) -> c_int;
+    pub fn bread_app_home(app: *mut BreadApp) -> c_int;
+    pub fn bread_app_focus(app: *mut BreadApp, activity: c_int) -> c_int;
+
+    pub fn bread_app_push(app: *mut BreadApp, screen: u32, flags: c_uint) -> c_int;
+    pub fn bread_app_push_surface(app: *mut BreadApp, screen: u32, flags: c_uint) -> c_int;
+    pub fn bread_app_message(app: *mut BreadApp, screen: u32, text: *const c_char, timeout_ms: c_uint, feedback: c_int) -> c_int;
+    pub fn bread_app_ask(app: *mut BreadApp, screen: u32, question: *const c_char, confirm: *const c_char, cancel: *const c_char, feedback: c_int) -> c_int;
+    pub fn bread_app_ask_choice(app: *mut BreadApp, screen: u32, rows: *const BrtRow, count: usize, initial: usize) -> c_int;
+    pub fn bread_app_document(app: *mut BreadApp, screen: u32, text: *const c_char) -> c_int;
+    pub fn bread_app_wait(app: *mut BreadApp, screen: u32, message: *const c_char, flags: c_uint) -> c_int;
+    pub fn bread_app_value(app: *mut BreadApp, screen: u32, label: *const c_char, initial: *const c_char, confirm: *const c_char, cancel: *const c_char, flags: c_uint) -> c_int;
+    pub fn bread_app_value_text(app: *mut BreadApp, screen: u32, buffer: *mut c_char, size: usize) -> c_int;
+    pub fn bread_app_form(app: *mut BreadApp, screen: u32, title: *const c_char, confirm: *const c_char, cancel: *const c_char) -> c_int;
+    pub fn bread_app_editor(app: *mut BreadApp, screen: u32, label: *const c_char, initial: *const c_char) -> c_int;
+    pub fn bread_app_editor_text(app: *mut BreadApp, screen: u32, buffer: *mut c_char, size: usize) -> c_int;
+    pub fn bread_app_set_wait(app: *mut BreadApp, screen: u32, message: *const c_char) -> c_int;
+    pub fn bread_app_progress(app: *mut BreadApp, screen: u32, done: c_uint, total: c_uint) -> c_int;
+    pub fn bread_app_step(app: *mut BreadApp, screen: u32, text: *const c_char) -> c_int;
+    pub fn bread_app_pop(app: *mut BreadApp, screen: u32) -> c_int;
+    pub fn bread_app_top(app: *mut BreadApp) -> u32;
+    pub fn bread_app_event(app: *mut BreadApp, event: *mut BreadEvent) -> c_int;
+
+    pub fn bread_app_rows(app: *mut BreadApp, screen: u32, rows: *const BrtRow, count: usize) -> c_int;
+    pub fn bread_app_label(app: *mut BreadApp, screen: u32, row: usize, text: *const c_char) -> c_int;
+    pub fn bread_app_insert_row(app: *mut BreadApp, screen: u32, index: usize, id: u32, label: *const c_char) -> c_int;
+    pub fn bread_app_remove_row(app: *mut BreadApp, screen: u32, index: usize) -> c_int;
+    pub fn bread_app_cursor(app: *mut BreadApp, screen: u32, row: usize) -> c_int;
+    pub fn bread_app_can_back(app: *mut BreadApp, screen: u32, can_back: c_int) -> c_int;
+    pub fn bread_app_add_toggle(app: *mut BreadApp, screen: u32, id: u32, label: *const c_char, on: *const c_char, off: *const c_char, initial: c_int) -> c_int;
+    pub fn bread_app_set_toggle(app: *mut BreadApp, screen: u32, id: u32, state: c_int) -> c_int;
+    pub fn bread_app_toggle_state(app: *mut BreadApp, screen: u32, id: u32) -> c_int;
+    pub fn bread_app_add_text(app: *mut BreadApp, screen: u32, id: u32, label: *const c_char, initial: *const c_char, flags: c_uint) -> c_int;
+    pub fn bread_app_set_text(app: *mut BreadApp, screen: u32, id: u32, value: *const c_char) -> c_int;
+    pub fn bread_app_text_value(app: *mut BreadApp, screen: u32, id: u32, buffer: *mut c_char, size: usize) -> c_int;
+    pub fn bread_app_add_choice(app: *mut BreadApp, screen: u32, id: u32, label: *const c_char, options: *const *const c_char, count: usize, initial: usize) -> c_int;
+    pub fn bread_app_set_choice(app: *mut BreadApp, screen: u32, id: u32, index: usize) -> c_int;
+    pub fn bread_app_choice_value(app: *mut BreadApp, screen: u32, id: u32) -> c_int;
+    pub fn bread_app_add_status(app: *mut BreadApp, screen: u32, id: u32, text: *const c_char, flags: c_uint) -> c_int;
+    pub fn bread_app_add_progress(app: *mut BreadApp, screen: u32, id: u32, label: *const c_char, flags: c_uint) -> c_int;
+    pub fn bread_app_update_progress(app: *mut BreadApp, screen: u32, id: u32, done: c_uint, total: c_uint, step: *const c_char) -> c_int;
+    pub fn bread_app_set_status(app: *mut BreadApp, screen: u32, id: u32, text: *const c_char, announce: c_int) -> c_int;
+    pub fn bread_app_toast(app: *mut BreadApp, text: *const c_char, feedback: c_int, flags: c_uint) -> c_int;
+    pub fn bread_app_translate(app: *mut BreadApp, id: *const c_char, speech: c_int, buffer: *mut c_char, size: usize) -> c_int;
+    pub fn bread_app_close(app: *mut BreadApp) -> c_int;
+    pub fn bread_app_error() -> *const c_char;
+}
+
+// The device's layouts (32-bit ARM EABI: 64-bit fields 8-aligned), checked when building for it.
+#[cfg(target_arch = "arm")]
+const _: () = {
+    use core::mem::{align_of, offset_of, size_of};
+    assert!(size_of::<BrtRow>() == 8);
+    assert!(size_of::<BrtState>() == 40 && align_of::<BrtState>() == 8);
+    assert!(offset_of!(BrtState, focus_epoch) == 24 && offset_of!(BrtState, current) == 36);
+    assert!(size_of::<BrtInput>() == 32 && offset_of!(BrtInput, value) == 12 && offset_of!(BrtInput, generation) == 16);
+    assert!(size_of::<BreadAppOptions>() == 20);
+    assert!(size_of::<BreadAppFrame>() == 32 && offset_of!(BreadAppFrame, dots) == 28);
+    assert!(size_of::<BreadEvent>() == 16);
+};
