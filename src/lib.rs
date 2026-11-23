@@ -113,6 +113,8 @@ pub const BREAD_EVENT_CLOSED: BreadEventKind = 3;
 pub const BREAD_EVENT_ANSWERED: BreadEventKind = 4;
 pub const BREAD_EVENT_FOCUSED: BreadEventKind = 5;
 pub const BREAD_EVENT_MENU: BreadEventKind = 6;
+pub const BREAD_EVENT_KEY: BreadEventKind = 7;
+pub const BRT_KEYS_UNHANDLED: c_uint = 1;
 #[repr(C)] #[derive(Clone, Copy, Debug, Default)]
 pub struct BreadEvent { pub kind: BreadEventKind, pub screen: u32, pub row: u32, pub value: i32 }
 
@@ -287,6 +289,8 @@ extern "C" {
     pub fn bread_app_remove_row(app: *mut BreadApp, screen: u32, index: usize) -> c_int;
     pub fn bread_app_cursor(app: *mut BreadApp, screen: u32, row: usize) -> c_int;
     pub fn bread_app_can_back(app: *mut BreadApp, screen: u32, can_back: c_int) -> c_int;
+    pub fn bread_app_keys(app: *mut BreadApp, screen: u32, codes: *const u32, count: usize, flags: c_uint) -> c_int;
+    pub fn bread_app_key_command(app: *mut BreadApp, code: u32, context: *const c_char, buffer: *mut c_char, size: usize) -> c_int;
     pub fn bread_app_add_toggle(app: *mut BreadApp, screen: u32, id: u32, label: *const c_char, on: *const c_char, off: *const c_char, initial: c_int) -> c_int;
     pub fn bread_app_set_toggle(app: *mut BreadApp, screen: u32, id: u32, state: c_int) -> c_int;
     pub fn bread_app_toggle_state(app: *mut BreadApp, screen: u32, id: u32) -> c_int;
