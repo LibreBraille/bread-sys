@@ -114,7 +114,20 @@ pub const BREAD_EVENT_ANSWERED: BreadEventKind = 4;
 pub const BREAD_EVENT_FOCUSED: BreadEventKind = 5;
 pub const BREAD_EVENT_MENU: BreadEventKind = 6;
 pub const BREAD_EVENT_KEY: BreadEventKind = 7;
+pub const BREAD_EVENT_SYSTEM: BreadEventKind = 8;
 pub const BRT_KEYS_UNHANDLED: c_uint = 1;
+pub const BRT_SYSTEM_MESSAGE: c_int = 1;
+pub const BRT_SYSTEM_QUESTION: c_int = 2;
+pub const BRT_SYSTEM_FLUSH: c_uint = 1;
+pub const BRT_SYSTEM_LOG: c_uint = 2;
+pub const BRT_SYSTEM_FORCED: c_uint = 4;
+
+/// A system dialog from the notification centre ([`bread_app_system`]); unused texts are null.
+#[repr(C)] #[derive(Clone, Copy, Debug)]
+pub struct BrtSystemDialog {
+    pub text: *const c_char, pub option1: *const c_char, pub option2: *const c_char,
+    pub title: *const c_char, pub extra: *const c_char, pub feedback: c_int, pub priority: c_int, pub flags: c_uint,
+}
 #[repr(C)] #[derive(Clone, Copy, Debug, Default)]
 pub struct BreadEvent { pub kind: BreadEventKind, pub screen: u32, pub row: u32, pub value: i32 }
 
@@ -291,6 +304,8 @@ extern "C" {
     pub fn bread_app_can_back(app: *mut BreadApp, screen: u32, can_back: c_int) -> c_int;
     pub fn bread_app_keys(app: *mut BreadApp, screen: u32, codes: *const u32, count: usize, flags: c_uint) -> c_int;
     pub fn bread_app_key_command(app: *mut BreadApp, code: u32, context: *const c_char, buffer: *mut c_char, size: usize) -> c_int;
+    pub fn bread_app_system(app: *mut BreadApp, kind: c_int, dialog: *const BrtSystemDialog, id: *mut u32) -> c_int;
+    pub fn bread_app_system_close(app: *mut BreadApp, id: u32) -> c_int;
     pub fn bread_app_add_toggle(app: *mut BreadApp, screen: u32, id: u32, label: *const c_char, on: *const c_char, off: *const c_char, initial: c_int) -> c_int;
     pub fn bread_app_set_toggle(app: *mut BreadApp, screen: u32, id: u32, state: c_int) -> c_int;
     pub fn bread_app_toggle_state(app: *mut BreadApp, screen: u32, id: u32) -> c_int;
