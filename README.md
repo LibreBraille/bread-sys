@@ -11,15 +11,23 @@ safe layers come in separate crates: `bread-app` (the app and its event loop) an
 
 ## Building for the reader
 
-The readers run glibc 2.26, armv7 hard-float. Build with
-[cargo-zigbuild](https://github.com/rust-cross/cargo-zigbuild), which links against exactly that
-glibc:
+The readers run glibc 2.26, armv7 hard-float, on a Cortex-A5 whose FPU is VFPv4-D16: no NEON,
+and only registers d0-d15. Build with [cargo-zigbuild](https://github.com/rust-cross/cargo-zigbuild),
+which links against exactly that glibc, on nightly, so that std is built for that FPU too:
 
 ```sh
-rustup target add armv7-unknown-linux-gnueabihf
+rustup toolchain install nightly --component rust-src
 # plus Zig (https://ziglang.org/download/) on PATH, and: cargo install --locked cargo-zigbuild
-cargo zigbuild --release --target armv7-unknown-linux-gnueabihf.2.26 --example hello
+CARGO_TARGET_ARMV7_UNKNOWN_LINUX_GNUEABIHF_RUSTFLAGS="-C target-feature=-neon,-d32,+vfp4d16" \
+  cargo +nightly zigbuild -Z build-std=std,panic_abort --release \
+  --target armv7-unknown-linux-gnueabihf.2.26 --example hello
 ```
+
+Rust's armv7 target, and its prebuilt std, use d16-d31 (std's u64-to-f64 conversion does, for
+one), and on the reader those instructions stop the program with SIGILL; so std is built again
+with them turned off. Leave out `-C target-cpu`: cargo-zigbuild passes it to Zig as
+`-mcpu=cortex_a5`, which brings NEON into the memcpy and unwinder Zig links in. bread-app's
+`cargo bread package` builds this way, and refuses a program that still uses NEON or d16-d31.
 
 The `.2.26` matters. Linked against a newer glibc, a program asks for newer symbol versions (for
 example `pthread_create@GLIBC_2.34`, from glibc's 2.34 merge of `libpthread` into `libc`), builds
