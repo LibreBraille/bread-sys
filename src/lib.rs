@@ -256,6 +256,8 @@ extern "C" {
     pub fn bread_app_state(app: *mut BreadApp, state: *mut BrtState) -> c_int;
     pub fn bread_app_present(app: *mut BreadApp, frame: *const BreadAppFrame, extent: *mut usize, occupied: *mut usize) -> c_int;
     pub fn bread_app_speak(app: *mut BreadApp, text: *const c_char) -> c_int;
+    pub fn bread_app_speak_after(app: *mut BreadApp, text: *const c_char) -> c_int;
+    pub fn bread_app_feedback(app: *mut BreadApp, feedback: c_int) -> c_int;
     pub fn bread_app_backtranslate(app: *mut BreadApp, dots: c_uint, text: *mut u32, cap: usize) -> c_int;
     pub fn bread_app_home(app: *mut BreadApp) -> c_int;
     pub fn bread_app_focus(app: *mut BreadApp, activity: c_int) -> c_int;
