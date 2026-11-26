@@ -300,6 +300,7 @@ extern "C" {
     pub fn bread_app_label(app: *mut BreadApp, screen: u32, row: usize, text: *const c_char) -> c_int;
     pub fn bread_app_insert_row(app: *mut BreadApp, screen: u32, index: usize, id: u32, label: *const c_char) -> c_int;
     pub fn bread_app_remove_row(app: *mut BreadApp, screen: u32, index: usize) -> c_int;
+    pub fn bread_app_move_row(app: *mut BreadApp, screen: u32, from: usize, to: usize) -> c_int;
     pub fn bread_app_cursor(app: *mut BreadApp, screen: u32, row: usize) -> c_int;
     pub fn bread_app_can_back(app: *mut BreadApp, screen: u32, can_back: c_int) -> c_int;
     pub fn bread_app_keys(app: *mut BreadApp, screen: u32, codes: *const u32, count: usize, flags: c_uint) -> c_int;
