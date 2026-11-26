@@ -27,7 +27,7 @@ Rust's armv7 target, and its prebuilt std, use d16-d31 (std's u64-to-f64 convers
 one), and on the reader those instructions stop the program with SIGILL; so std is built again
 with them turned off. Leave out `-C target-cpu`: cargo-zigbuild passes it to Zig as
 `-mcpu=cortex_a5`, which brings NEON into the memcpy and unwinder Zig links in. bread-app's
-`cargo bread package` builds this way, and refuses a program that still uses NEON or d16-d31.
+`cargo bread build` builds this way, and refuses a program that still uses NEON or d16-d31; a breadpkg recipe packages what it builds.
 
 The `.2.26` matters. Linked against a newer glibc, a program asks for newer symbol versions (for
 example `pthread_create@GLIBC_2.34`, from glibc's 2.34 merge of `libpthread` into `libc`), builds
