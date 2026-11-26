@@ -7,7 +7,7 @@
 #![no_std]
 #![allow(non_camel_case_types)]
 
-use core::ffi::{c_char, c_int, c_uint, c_ulong, CStr};
+use core::ffi::{c_char, c_int, c_short, c_uint, c_ulong, CStr};
 
 /// The SDK ABI these bindings describe; compare with [`bread_app_abi_version`] before opening.
 pub const BREAD_APP_ABI_VERSION: c_uint = 2;
@@ -43,6 +43,11 @@ pub const BRT_CAN_BACK: BrtSurfaceFlags = 1;
 pub const BRT_DISMISS_ANY: BrtSurfaceFlags = 2;
 pub const BRT_RAW_TERMINAL: BrtSurfaceFlags = 4;
 pub const BRT_EDITING: BrtSurfaceFlags = 8;
+
+/// `struct pollfd`, for [`bread_app_poll_fds`].
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PollFd { pub fd: c_int, pub events: c_short, pub revents: c_short }
 
 pub type BrtInputKind = c_int;
 pub const BRT_INPUT_COMMAND: BrtInputKind = 1;
@@ -267,7 +272,11 @@ extern "C" {
     pub fn bread_app_probe() -> c_int;
     pub fn bread_app_open(options: *const BreadAppOptions) -> *mut BreadApp;
     pub fn bread_app_surface(app: *mut BreadApp, view_id: u64, flags: c_uint) -> c_int;
+    /// `milliseconds` -1 waits until something happens (bread-app-runtime 0.3-5).
     pub fn bread_app_poll(app: *mut BreadApp, milliseconds: c_int, input: *mut BrtInput) -> c_int;
+    /// The descriptors to wait on with the app's own, and the time until the next poll is due
+    /// (-1: none); then [`bread_app_poll`] with 0 (bread-app-runtime 0.3-5).
+    pub fn bread_app_poll_fds(app: *mut BreadApp, fds: *mut PollFd, cap: usize, timeout_ms: *mut c_int) -> c_int;
     pub fn bread_app_state(app: *mut BreadApp, state: *mut BrtState) -> c_int;
     pub fn bread_app_present(app: *mut BreadApp, frame: *const BreadAppFrame, extent: *mut usize, occupied: *mut usize) -> c_int;
     pub fn bread_app_speak(app: *mut BreadApp, text: *const c_char) -> c_int;
