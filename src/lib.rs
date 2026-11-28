@@ -7,7 +7,7 @@
 #![no_std]
 #![allow(non_camel_case_types)]
 
-use core::ffi::{c_char, c_int, c_short, c_uint, c_ulong, CStr};
+use core::ffi::{c_char, c_int, c_long, c_short, c_uint, c_ulong, CStr};
 
 /// The SDK ABI these bindings describe; compare with [`bread_app_abi_version`] before opening.
 pub const BREAD_APP_ABI_VERSION: c_uint = 2;
@@ -43,6 +43,15 @@ pub const BRT_CAN_BACK: BrtSurfaceFlags = 1;
 pub const BRT_DISMISS_ANY: BrtSurfaceFlags = 2;
 pub const BRT_RAW_TERMINAL: BrtSurfaceFlags = 4;
 pub const BRT_EDITING: BrtSurfaceFlags = 8;
+/// Typed cells arrive untranslated, as TEXT U+2800 plus the dots, to back-translate with
+/// [`bread_app_backtranslate_cells`] (bread-app-runtime 0.3-5).
+pub const BRT_RAW_CELLS: BrtSurfaceFlags = 16;
+/// With [`BRT_EDITING`], the firmware's editing keys arrive as RAW inputs to name with
+/// [`bread_app_input_command`] (bread-app-runtime 0.3-5).
+pub const BRT_EDIT_KEYS: BrtSurfaceFlags = 32;
+/// More than 128 unread keys drops them and reports a state change instead of failing every later
+/// poll (bread-app-runtime 0.3-5).
+pub const BRT_RECOVER_OVERFLOW: BrtSurfaceFlags = 64;
 
 /// `struct pollfd`, for [`bread_app_poll_fds`].
 #[repr(C)]
@@ -133,6 +142,11 @@ pub struct BrtSystemDialog {
     pub text: *const c_char, pub option1: *const c_char, pub option2: *const c_char,
     pub title: *const c_char, pub extra: *const c_char, pub feedback: c_int, pub priority: c_int, pub flags: c_uint,
 }
+/// A translated line with its text positions ([`bread_app_braille`], bread-app-runtime 0.3-6).
+#[repr(C)] pub struct BreadBraille { _private: [u8; 0] }
+/// [`bread_app_braille`] translates to computer braille instead of the display's table.
+pub const BREAD_BRAILLE_COMPUTER: c_uint = 1;
+
 #[repr(C)] #[derive(Clone, Copy, Debug, Default)]
 pub struct BreadEvent { pub kind: BreadEventKind, pub screen: u32, pub row: u32, pub value: i32 }
 
@@ -272,17 +286,44 @@ extern "C" {
     pub fn bread_app_probe() -> c_int;
     pub fn bread_app_open(options: *const BreadAppOptions) -> *mut BreadApp;
     pub fn bread_app_surface(app: *mut BreadApp, view_id: u64, flags: c_uint) -> c_int;
-    /// `milliseconds` -1 waits until something happens (bread-app-runtime 0.3-5).
+    /// `milliseconds` -1 waits until something happens (bread-app-runtime 0.3-7).
     pub fn bread_app_poll(app: *mut BreadApp, milliseconds: c_int, input: *mut BrtInput) -> c_int;
     /// The descriptors to wait on with the app's own, and the time until the next poll is due
-    /// (-1: none); then [`bread_app_poll`] with 0 (bread-app-runtime 0.3-5).
+    /// (-1: none); then [`bread_app_poll`] with 0 (bread-app-runtime 0.3-7).
     pub fn bread_app_poll_fds(app: *mut BreadApp, fds: *mut PollFd, cap: usize, timeout_ms: *mut c_int) -> c_int;
     pub fn bread_app_state(app: *mut BreadApp, state: *mut BrtState) -> c_int;
+    /// The launch argument `key` for the current focus change (the file the file manager opened
+    /// the app with): 1 copied, 0 none, -1 error (ABI 2 runtimes from bread-app-runtime 0.3-2).
+    pub fn bread_app_argument(app: *mut BreadApp, key: *const c_char, value: *mut c_char, capacity: usize) -> c_int;
     pub fn bread_app_present(app: *mut BreadApp, frame: *const BreadAppFrame, extent: *mut usize, occupied: *mut usize) -> c_int;
     pub fn bread_app_speak(app: *mut BreadApp, text: *const c_char) -> c_int;
     pub fn bread_app_speak_after(app: *mut BreadApp, text: *const c_char) -> c_int;
     pub fn bread_app_feedback(app: *mut BreadApp, feedback: c_int) -> c_int;
     pub fn bread_app_backtranslate(app: *mut BreadApp, dots: c_uint, text: *mut u32, cap: usize) -> c_int;
+    /// Cells translated together, with the display's table (`computer` 0) or computer braille (1):
+    /// the code points written, or -1 (bread-app-runtime 0.3-5).
+    pub fn bread_app_backtranslate_cells(app: *mut BreadApp, cells: *const u8, count: usize, computer: c_int, text: *mut u32, capacity: usize) -> c_int;
+    /// The serial of the last frame written to the display (bread-app-runtime 0.3-5).
+    pub fn bread_app_frame_serial(app: *mut BreadApp) -> u64;
+    /// The serial of the frame shown when the last input was pressed (bread-app-runtime 0.3-5).
+    pub fn bread_app_input_frame(app: *mut BreadApp) -> u64;
+    /// Inputs and widget events dropped since the last call (bread-app-runtime 0.3-5).
+    pub fn bread_app_lost(app: *mut BreadApp) -> u64;
+    /// The firmware's translation revision; the first call opts into a STATE input when it changes
+    /// (bread-app-runtime 0.3-5).
+    pub fn bread_app_translation_revision(app: *mut BreadApp, revision: *mut u32) -> c_int;
+    /// Translates `size` bytes of UTF-8 as a frame's text would be shown, with its positions; null
+    /// on error. Free it with [`bread_app_braille_free`] before closing (bread-app-runtime 0.3-6).
+    pub fn bread_app_braille(app: *mut BreadApp, text: *const c_char, size: usize, flags: c_uint, cursor: usize) -> *mut BreadBraille;
+    pub fn bread_app_braille_cells(braille: *const BreadBraille, count: *mut usize) -> *const u8;
+    pub fn bread_app_braille_length(braille: *const BreadBraille) -> usize;
+    pub fn bread_app_braille_cursor_cell(braille: *const BreadBraille) -> usize;
+    pub fn bread_app_braille_grade(braille: *const BreadBraille) -> c_int;
+    pub fn bread_app_braille_revision(braille: *const BreadBraille) -> u32;
+    pub fn bread_app_braille_exact(braille: *const BreadBraille) -> c_int;
+    pub fn bread_app_braille_cell_of(braille: *mut BreadBraille, index: usize) -> c_long;
+    pub fn bread_app_braille_text_of(braille: *mut BreadBraille, cell: usize, first: *mut usize, last: *mut usize) -> c_long;
+    pub fn bread_app_braille_free(braille: *mut BreadBraille);
     pub fn bread_app_home(app: *mut BreadApp) -> c_int;
     pub fn bread_app_focus(app: *mut BreadApp, activity: c_int) -> c_int;
 
@@ -309,11 +350,15 @@ extern "C" {
     pub fn bread_app_label(app: *mut BreadApp, screen: u32, row: usize, text: *const c_char) -> c_int;
     pub fn bread_app_insert_row(app: *mut BreadApp, screen: u32, index: usize, id: u32, label: *const c_char) -> c_int;
     pub fn bread_app_remove_row(app: *mut BreadApp, screen: u32, index: usize) -> c_int;
+    /// bread-app-runtime 0.3-7.
     pub fn bread_app_move_row(app: *mut BreadApp, screen: u32, from: usize, to: usize) -> c_int;
     pub fn bread_app_cursor(app: *mut BreadApp, screen: u32, row: usize) -> c_int;
     pub fn bread_app_can_back(app: *mut BreadApp, screen: u32, can_back: c_int) -> c_int;
     pub fn bread_app_keys(app: *mut BreadApp, screen: u32, codes: *const u32, count: usize, flags: c_uint) -> c_int;
     pub fn bread_app_key_command(app: *mut BreadApp, code: u32, context: *const c_char, buffer: *mut c_char, size: usize) -> c_int;
+    /// What a COMMAND or RAW input means in the keymap `context`: 1 with its command name, 0 none,
+    /// -1 error (bread-app-runtime 0.3-5).
+    pub fn bread_app_input_command(app: *mut BreadApp, input: *const BrtInput, context: *const c_char, buffer: *mut c_char, size: usize) -> c_int;
     pub fn bread_app_system(app: *mut BreadApp, kind: c_int, dialog: *const BrtSystemDialog, id: *mut u32) -> c_int;
     pub fn bread_app_system_close(app: *mut BreadApp, id: u32) -> c_int;
     pub fn bread_app_add_toggle(app: *mut BreadApp, screen: u32, id: u32, label: *const c_char, on: *const c_char, off: *const c_char, initial: c_int) -> c_int;
