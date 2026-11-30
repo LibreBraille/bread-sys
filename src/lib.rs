@@ -129,6 +129,13 @@ pub const BREAD_EVENT_FOCUSED: BreadEventKind = 5;
 pub const BREAD_EVENT_MENU: BreadEventKind = 6;
 pub const BREAD_EVENT_KEY: BreadEventKind = 7;
 pub const BREAD_EVENT_SYSTEM: BreadEventKind = 8;
+/// A document's unsaved state changed: value 1 changed, 0 clean (bread-app-runtime 0.4-1).
+pub const BREAD_EVENT_CHANGED: BreadEventKind = 9;
+/// A document's cursor after a key moved it, in code points; the latest kept (bread-app-runtime 0.4-1).
+pub const BREAD_EVENT_CURSOR: BreadEventKind = 10;
+/// A file picker renamed or deleted a file ([`bread_app_file_change`]), with [`BREAD_FILE_RENAMED`] or
+/// [`BREAD_FILE_DELETED`] as row (bread-app-runtime 0.4-2).
+pub const BREAD_EVENT_FILE: BreadEventKind = 11;
 pub const BRT_KEYS_UNHANDLED: c_uint = 1;
 pub const BRT_SYSTEM_MESSAGE: c_int = 1;
 pub const BRT_SYSTEM_QUESTION: c_int = 2;
@@ -146,6 +153,109 @@ pub struct BrtSystemDialog {
 #[repr(C)] pub struct BreadBraille { _private: [u8; 0] }
 /// [`bread_app_braille`] translates to computer braille instead of the display's table.
 pub const BREAD_BRAILLE_COMPUTER: c_uint = 1;
+
+/// The first of the screen ids reserved for the file picker's own screens (through 0xFFFFFFFE,
+/// bread-app-runtime 0.4-2): every call that creates a screen refuses them.
+pub const BREAD_PICKER_SCREENS: u32 = 0xFFFF_FF00;
+
+// ---- file helpers and the file picker (bread-app-runtime 0.4-2) ----------------------------
+
+/// [`bread_app_file_name`]'s verdicts.
+pub const BREAD_NAME_OK: c_int = 0;
+pub const BREAD_NAME_EMPTY: c_int = 1;
+pub const BREAD_NAME_INVALID_CHARACTER: c_int = 2;
+pub const BREAD_NAME_INVALID: c_int = 3;
+/// The shared file manager sort orders ([`bread_app_file_sort`]).
+pub const BREAD_SORT_NAME: c_int = 0;
+pub const BREAD_SORT_SIZE: c_int = 1;
+pub const BREAD_SORT_DATE: c_int = 2;
+pub const BREAD_SORT_TYPE: c_int = 3;
+/// [`BreadPicked::flags`] and [`bread_app_storage`]'s flags.
+pub const BREAD_PICKED_EXISTS: c_uint = 1;
+pub const BREAD_PICKED_OVERWRITE: c_uint = 2;
+pub const BREAD_PICKED_REMOVABLE: c_uint = 4;
+pub const BREAD_PICKED_READ_ONLY: c_uint = 8;
+/// [`BreadPick::mode`].
+pub const BREAD_PICK_OPEN: c_uint = 0;
+pub const BREAD_PICK_FOLDER: c_uint = 1;
+pub const BREAD_PICK_SAVE: c_uint = 2;
+/// [`BreadPick::flags`].
+pub const BREAD_PICK_MANAGE: c_uint = 1;
+pub const BREAD_PICK_ENCODING: c_uint = 2;
+pub const BREAD_PICK_BRAILLE: c_uint = 4;
+/// A file picker request ([`bread_app_pick_file`]); unused strings are null. Set `size` to
+/// `size_of::<BreadPick>()`.
+#[repr(C)] #[derive(Clone, Copy, Debug)]
+pub struct BreadPick {
+    pub size: usize, pub mode: c_uint, pub flags: c_uint,
+    pub start: *const c_char, pub select: *const c_char, pub folder: *const c_char,
+    pub name: *const c_char, pub extension: *const c_char,
+    /// Null-terminated extensions without the dot, or null for every file.
+    pub filter: *const *const c_char,
+    pub encoding: *const c_char,
+}
+/// A picker's answer ([`bread_app_picked`]). Set `size` to `size_of::<BreadPicked>()`.
+#[repr(C)] #[derive(Clone, Copy, Debug, Default)]
+pub struct BreadPicked { pub size: usize, pub flags: c_uint, pub sort: c_uint, pub file_size: i64, pub modified: i64 }
+/// [`bread_app_picked_text`]'s `what`.
+pub const BREAD_PICKED_FOLDER: c_int = 1;
+pub const BREAD_PICKED_NAME: c_int = 2;
+pub const BREAD_PICKED_ENCODING: c_int = 3;
+/// [`bread_app_file_change`]'s results.
+pub const BREAD_FILE_RENAMED: c_int = 1;
+pub const BREAD_FILE_DELETED: c_int = 2;
+
+// ---- documents (bread-app-runtime 0.4-1) ---------------------------------------------------
+
+/// [`bread_app_doc`]'s flags.
+pub const BREAD_DOC_READ_ONLY: c_uint = 1;
+pub const BREAD_DOC_BRAILLE: c_uint = 2;
+pub const BREAD_DOC_COMPUTER: c_uint = 4;
+pub const BREAD_DOC_CONFIRM_DELETE: c_uint = 8;
+pub const BREAD_DOC_BRACKETS: c_uint = 16;
+/// [`bread_app_doc_command`]'s commands.
+pub const BREAD_DOC_FIND: c_int = 1;
+pub const BREAD_DOC_FIND_NEXT: c_int = 2;
+pub const BREAD_DOC_FIND_PREVIOUS: c_int = 3;
+pub const BREAD_DOC_REPLACE: c_int = 4;
+pub const BREAD_DOC_COPY: c_int = 5;
+pub const BREAD_DOC_CUT: c_int = 6;
+pub const BREAD_DOC_PASTE: c_int = 7;
+pub const BREAD_DOC_SELECT_ALL: c_int = 8;
+pub const BREAD_DOC_MARK: c_int = 9;
+pub const BREAD_DOC_CANCEL_SELECTION: c_int = 10;
+pub const BREAD_DOC_INSERT_DATE: c_int = 11;
+pub const BREAD_DOC_INSERT_TIME: c_int = 12;
+/// A document's state ([`bread_app_doc_state`]), positions in code points. Set `size` to
+/// `size_of::<BreadDocState>()`.
+#[repr(C)] #[derive(Clone, Copy, Debug, Default)]
+pub struct BreadDocState {
+    pub size: usize,
+    pub length: usize, pub cursor: usize, pub selection_start: usize, pub selection_end: usize,
+    pub display_start: usize, pub display_end: usize,
+    pub changed: c_int, pub read_only: c_int,
+    /// The text set had Windows line endings.
+    pub crlf: c_int,
+}
+/// A firmware bookmark, 1..98, at a position in code points.
+#[repr(C)] #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct BreadBookmark { pub number: c_int, pub position: usize }
+
+// ---- device facts and encodings (bread-app-runtime 0.4-3) ----------------------------------
+
+/// What the firmware reports about the device ([`bread_app_device`]); the strings are
+/// NUL-terminated. Set `size` to `size_of::<BreadDevice>()`.
+#[repr(C)] #[derive(Clone, Copy, Debug)]
+pub struct BreadDevice {
+    pub size: usize,
+    /// The EEPROM model id: 5 is the NLS eReader (see `app.h`), 0 one not in the list.
+    pub model: c_int,
+    pub name: [c_char; 16], pub language: [c_char; 16], pub product: [c_char; 32], pub version: [c_char; 32],
+}
+/// An encoding the firmware offers ([`bread_app_encodings`]): its name and its label in the device's
+/// language.
+#[repr(C)] #[derive(Clone, Copy, Debug)]
+pub struct BreadEncoding { pub value: *const c_char, pub label: *const c_char }
 
 #[repr(C)] #[derive(Clone, Copy, Debug, Default)]
 pub struct BreadEvent { pub kind: BreadEventKind, pub screen: u32, pub row: u32, pub value: i32 }
@@ -360,6 +470,8 @@ extern "C" {
     /// -1 error (bread-app-runtime 0.3-5).
     pub fn bread_app_input_command(app: *mut BreadApp, input: *const BrtInput, context: *const c_char, buffer: *mut c_char, size: usize) -> c_int;
     pub fn bread_app_system(app: *mut BreadApp, kind: c_int, dialog: *const BrtSystemDialog, id: *mut u32) -> c_int;
+    /// The firmware's six-key entry on a QWERTY keyboard, for the whole device (bread-app-runtime 0.4-1).
+    pub fn bread_app_perkins(app: *mut BreadApp, on: c_int) -> c_int;
     pub fn bread_app_system_close(app: *mut BreadApp, id: u32) -> c_int;
     pub fn bread_app_add_toggle(app: *mut BreadApp, screen: u32, id: u32, label: *const c_char, on: *const c_char, off: *const c_char, initial: c_int) -> c_int;
     pub fn bread_app_set_toggle(app: *mut BreadApp, screen: u32, id: u32, state: c_int) -> c_int;
@@ -376,8 +488,52 @@ extern "C" {
     pub fn bread_app_set_status(app: *mut BreadApp, screen: u32, id: u32, text: *const c_char, announce: c_int) -> c_int;
     pub fn bread_app_toast(app: *mut BreadApp, text: *const c_char, feedback: c_int, flags: c_uint) -> c_int;
     pub fn bread_app_translate(app: *mut BreadApp, id: *const c_char, speech: c_int, buffer: *mut c_char, size: usize) -> c_int;
+
+    // File helpers and the file picker (bread-app-runtime 0.4-2).
+    pub fn bread_app_file_name(app: *mut BreadApp, name: *const c_char) -> c_int;
+    pub fn bread_app_file_sort(app: *mut BreadApp) -> c_int;
+    pub fn bread_app_set_file_sort(app: *mut BreadApp, order: c_int) -> c_int;
+    pub fn bread_app_storage(app: *mut BreadApp, index: usize, path: *mut c_char, path_size: usize, label: *mut c_char, label_size: usize, flags: *mut c_uint) -> c_int;
+    pub fn bread_app_file_alias(app: *mut BreadApp, path: *const c_char, buffer: *mut c_char, size: usize) -> c_int;
+    pub fn bread_app_pick_file(app: *mut BreadApp, screen: u32, pick: *const BreadPick) -> c_int;
+    pub fn bread_app_picked_path(app: *mut BreadApp, screen: u32, buffer: *mut c_char, size: usize) -> c_int;
+    pub fn bread_app_picked(app: *mut BreadApp, screen: u32, picked: *mut BreadPicked) -> c_int;
+    pub fn bread_app_picked_text(app: *mut BreadApp, screen: u32, what: c_int, buffer: *mut c_char, size: usize) -> c_int;
+    pub fn bread_app_file_change(app: *mut BreadApp, screen: u32, from: *mut c_char, from_size: usize, to: *mut c_char, to_size: usize) -> c_int;
+
     pub fn bread_app_close(app: *mut BreadApp) -> c_int;
     pub fn bread_app_error() -> *const c_char;
+
+    // Documents (bread-app-runtime 0.4-1).
+    pub fn bread_app_doc(app: *mut BreadApp, screen: u32, flags: c_uint) -> c_int;
+    /// `display` [`usize::MAX`]: the cursor's line. Clears the changed state.
+    pub fn bread_app_doc_set_text(app: *mut BreadApp, screen: u32, text: *const c_char, size: usize, cursor: usize, display: usize) -> c_int;
+    /// A new NUL-terminated buffer to `free()`, its length in `size`; null on error.
+    pub fn bread_app_doc_text(app: *mut BreadApp, screen: u32, size: *mut usize) -> *mut c_char;
+    pub fn bread_app_doc_state(app: *mut BreadApp, screen: u32, state: *mut BreadDocState) -> c_int;
+    /// [`usize::MAX`] keeps either.
+    pub fn bread_app_doc_set_cursor(app: *mut BreadApp, screen: u32, cursor: usize, display: usize) -> c_int;
+    pub fn bread_app_doc_select(app: *mut BreadApp, screen: u32, start: usize, end: usize) -> c_int;
+    pub fn bread_app_doc_replace(app: *mut BreadApp, screen: u32, text: *const c_char, size: usize) -> c_int;
+    pub fn bread_app_doc_set_changed(app: *mut BreadApp, screen: u32, changed: c_int) -> c_int;
+    pub fn bread_app_doc_set_flags(app: *mut BreadApp, screen: u32, flags: c_uint, mask: c_uint) -> c_int;
+    pub fn bread_app_doc_command(app: *mut BreadApp, screen: u32, command: c_int) -> c_int;
+    pub fn bread_app_doc_brf(app: *mut BreadApp, screen: u32, cells: c_int, lines: c_int) -> c_int;
+    pub fn bread_app_doc_paginate(app: *mut BreadApp, screen: u32, paginate: c_int) -> c_int;
+    pub fn bread_app_doc_position(app: *mut BreadApp, screen: u32, page: *mut c_int, line: *mut c_int, column: *mut c_int) -> c_int;
+    pub fn bread_app_doc_filter(app: *mut BreadApp, screen: u32, dots: c_uint) -> c_int;
+    /// `number` 0: the lowest free; `position` [`usize::MAX`]: the word at the cursor. Returns the number.
+    pub fn bread_app_doc_bookmark(app: *mut BreadApp, screen: u32, number: c_int, position: usize) -> c_int;
+    pub fn bread_app_doc_bookmark_go(app: *mut BreadApp, screen: u32, number: c_int) -> c_int;
+    pub fn bread_app_doc_bookmark_remove(app: *mut BreadApp, screen: u32, number: c_int) -> c_int;
+    pub fn bread_app_doc_bookmarks(app: *mut BreadApp, screen: u32, list: *mut BreadBookmark, capacity: usize) -> c_int;
+    pub fn bread_app_doc_set_bookmarks(app: *mut BreadApp, screen: u32, list: *const BreadBookmark, count: usize) -> c_int;
+
+    // Device facts and encodings (bread-app-runtime 0.4-3).
+    pub fn bread_app_device(app: *mut BreadApp, device: *mut BreadDevice) -> c_int;
+    /// The count, which may exceed `capacity`; the strings stay valid until the next call for the
+    /// same list.
+    pub fn bread_app_encodings(app: *mut BreadApp, brf: c_int, list: *mut BreadEncoding, capacity: usize) -> c_int;
 }
 
 // The device's layouts (32-bit ARM EABI: 64-bit fields 8-aligned), checked when building for it.
@@ -391,4 +547,10 @@ const _: () = {
     assert!(size_of::<BreadAppOptions>() == 20);
     assert!(size_of::<BreadAppFrame>() == 32 && offset_of!(BreadAppFrame, dots) == 28);
     assert!(size_of::<BreadEvent>() == 16);
+    assert!(size_of::<BreadPick>() == 40 && offset_of!(BreadPick, encoding) == 36);
+    assert!(size_of::<BreadPicked>() == 32 && offset_of!(BreadPicked, file_size) == 16);
+    assert!(size_of::<BreadDocState>() == 40 && offset_of!(BreadDocState, crlf) == 36);
+    assert!(size_of::<BreadBookmark>() == 8);
+    assert!(size_of::<BreadDevice>() == 104 && offset_of!(BreadDevice, version) == 72);
+    assert!(size_of::<BreadEncoding>() == 8);
 };

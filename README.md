@@ -5,7 +5,11 @@ braille readers use through `libbread-app.so`, from Cellshock's `bread-app-runti
 supported: NLS eReader 3.1.0 and Braille Reader 2.6.0.
 
 These are one-to-one with `app.h`: native widget lists, the screen stack and dialogs, custom
-surface screens, speech, events, and the firmware's message ids (`BREAD_TEXT_*`, as `&CStr`). The
+surface screens, speech, events, the firmware's document editor (`bread_app_doc*`), the stock
+editors' file picker and file helpers (`bread_app_pick_file`, `bread_app_storage` and the
+others), device facts and encodings, and the firmware's message ids (`BREAD_TEXT_*`, as `&CStr`).
+They cover app.h as of bread-app-runtime 0.4-4; each addition since 0.3 names the version that
+brought it, and an app that calls one depends on that version. The
 safe layers come in separate crates: `bread-app` (the app and its event loop) and `bread-ui`
 (screens).
 
