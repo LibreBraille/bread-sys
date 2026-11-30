@@ -458,7 +458,7 @@ extern "C" {
 
     pub fn bread_app_rows(app: *mut BreadApp, screen: u32, rows: *const BrtRow, count: usize) -> c_int;
     pub fn bread_app_label(app: *mut BreadApp, screen: u32, row: usize, text: *const c_char) -> c_int;
-    /// On a form, an action row among its widgets that keeps the form open (bread-app-runtime 0.4-6).
+    /// On a form, an action row among its widgets that keeps the form open (bread-app-runtime 0.4-5).
     pub fn bread_app_insert_row(app: *mut BreadApp, screen: u32, index: usize, id: u32, label: *const c_char) -> c_int;
     pub fn bread_app_remove_row(app: *mut BreadApp, screen: u32, index: usize) -> c_int;
     /// bread-app-runtime 0.3-7.
