@@ -1,14 +1,15 @@
 # bread-sys
 
 Raw Rust bindings to the **Bread SDK**: the C API (`app.h`, SDK ABI 2) that apps on HumanWare
-braille readers use through `libbread-app.so`, from Cellshock's `bread-app-runtime` package. Readers
+braille readers use through `libbread-app.so`, from the `bread-app-runtime` package of
+[bread-sdk](https://github.com/LibreBraille/bread-sdk). Readers
 supported: NLS eReader 3.1.0 and Braille Reader 2.6.0.
 
 These are one-to-one with `app.h`: native widget lists, the screen stack and dialogs, custom
 surface screens, speech, events, the firmware's document editor (`bread_app_doc*`), the stock
 editors' file picker and file helpers (`bread_app_pick_file`, `bread_app_storage` and the
 others), device facts and encodings, and the firmware's message ids (`BREAD_TEXT_*`, as `&CStr`).
-They cover app.h as of bread-app-runtime 0.4-4; each addition since 0.3 names the version that
+They cover app.h as of bread-app-runtime 0.4-5; each addition since 0.3 names the version that
 brought it, and an app that calls one depends on that version. The
 safe layers come in separate crates: `bread-app` (the app and its event loop) and `bread-ui`
 (screens).
@@ -39,9 +40,9 @@ fine, and then the reader's dynamic loader refuses to start it. musl is not an o
 loads the firmware's glibc libraries through `libbread-app.so`.
 
 Nothing else is needed: by default the build script links against a stub of `libbread-app.so`
-(the SDK's functions, the same SONAME, trapping bodies), so no Cellshock checkout or device files
-are inputs. Set `BREAD_APP_LIB_DIR` to link a real build instead, for example Cellshock's
-`dist/payload`.
+(the SDK's functions, the same SONAME, trapping bodies), so no bread-sdk checkout or device files
+are inputs. Set `BREAD_APP_LIB_DIR` to link a real build instead, for example a bread-sdk
+checkout's `dist`.
 
 ## What an app needs
 
@@ -57,10 +58,12 @@ are inputs. Set `BREAD_APP_LIB_DIR` to link a real build instead, for example Ce
 - **Check the ABI** before opening: `bread_app_abi_version()` must equal `BREAD_APP_ABI_VERSION`.
 - **Stay on one thread** for every `bread_app_*` call: the one that opened the app. The runtime
   checks it.
-- **Install like Cellshock's apps**: an opkg package whose install script registers the app with
-  the firmware (a D-Bus `allow own` policy for its service name, a launcher and menu config, and a
-  menu entry in `/opt/etc/bread-menu/apps.d`), as Package Manager and Braille Shell do. Start it
-  through `/opt/bin/bread-app-run`.
+- **Install like Package Manager and Braille Shell**: an opkg package with a registry file in
+  `/opt/etc/bread-menu/apps.d`, from which bread-menuext makes the D-Bus policy for the app's
+  service name, its launcher and its main-menu entry (in a menu folder with `group`, from
+  bread-menuext 0.4-2). breadpkg's `menu` step writes the file, without `group` so far. Start
+  the app through `/opt/bin/bread-app-run`. The registry keys are in bread-sdk's
+  [app development guide](https://github.com/LibreBraille/bread-sdk/blob/main/docs/app-development.md#menu-registration).
 
 The example, `examples/hello.rs`, is a widget app with two rows; `--sdk-abi` and `--probe` check
 the SDK and firmware without opening a UI.

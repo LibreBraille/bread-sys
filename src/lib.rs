@@ -1,4 +1,4 @@
-//! Raw bindings to the Bread SDK (`app.h` in Cellshock's `bread-app-runtime`), the C API that
+//! Raw bindings to the Bread SDK (`app.h` in bread-sdk's `bread-app-runtime`), the C API that
 //! apps on HumanWare braille readers (NLS eReader 3.1, Braille Reader 2.6) use through
 //! `libbread-app.so`. Every declaration mirrors `app.h` (SDK ABI 2); higher-level crates
 //! (`bread-app`, `bread-ui`) build on these.

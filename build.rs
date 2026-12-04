@@ -1,7 +1,7 @@
 //! Link against `libbread-app.so`. The device's copy comes with the bread-app-runtime package, so
 //! by default this builds a link-only stub that exports the SDK's functions (from `src/lib.rs`)
-//! with the same SONAME: the crate builds with no Cellshock checkout and no device files.
-//! Set BREAD_APP_LIB_DIR to link a real build instead (Cellshock's `dist/payload`).
+//! with the same SONAME: the crate builds with no bread-sdk checkout and no device files.
+//! Set BREAD_APP_LIB_DIR to link a real build instead (a bread-sdk checkout's `dist`).
 use std::{env, fs, path::PathBuf, process::Command};
 
 fn main() {
